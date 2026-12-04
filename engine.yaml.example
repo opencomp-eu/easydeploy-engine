@@ -78,6 +78,8 @@ identity:
   #     mail_domain: other-vps.example
   #   nextcloud:
   #     domain: cloud.other-vps.example
+  #   headscale:
+  #     domain: vpn.other-vps.example
 
 services:
   kanidm:
@@ -105,3 +107,11 @@ services:
     path: ../nextcloud-easy-deploy
     fragment: .nextcloud-easy-deploy/integration/caddy.caddy
     # deploy: kits/nextcloud.yaml
+  # Optional on either path: a private Tailscale network (Headscale) whose
+  # devices sign in through Kanidm. Members of the Kanidm group tailnet-users
+  # may join. This VPS joins the tailnet too, as server.<tailnet domain>.
+  headscale:
+    enabled: false
+    path: ../headscale-easy-deploy
+    fragment: .headscale-easy-deploy/integration/caddy.caddy
+    # deploy: kits/headscale.yaml

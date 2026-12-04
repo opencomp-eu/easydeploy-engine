@@ -271,7 +271,7 @@ def _stalwart_kit(tmp_path: Path, *, supports_reload: bool = True) -> Path:
     return kit
 
 
-def test_reload_stalwart_identity_runs_for_stalwart_kits_that_support_it(tmp_path, monkeypatch):
+def test_reload_identity_runs_for_kits_that_support_it(tmp_path, monkeypatch):
     import subprocess
 
     from scripts import apply as engine_apply
@@ -284,13 +284,16 @@ def test_reload_stalwart_identity_runs_for_stalwart_kits_that_support_it(tmp_pat
 
     monkeypatch.setattr(engine_apply.subprocess, "run", fake_run)
     kit = _stalwart_kit(tmp_path)
-    engine_apply.reload_stalwart_identity([{"name": "stalwart", "path": str(kit)}], verbose=False)
+    engine_apply.reload_identity([{"name": "stalwart", "path": str(kit)}], verbose=False)
     assert captured == [["bash", str(kit / "apply.sh"), "--reload-identity"]]
-    engine_apply.reload_stalwart_identity([{"name": "kanidm", "path": str(kit)}], verbose=False)
+    engine_apply.reload_identity([{"name": "kanidm", "path": str(kit)}], verbose=False)
     assert len(captured) == 1
+    engine_apply.reload_identity([{"name": "headscale", "path": str(kit)}], verbose=False)
+    assert captured[-1] == ["bash", str(kit / "apply.sh"), "--reload-identity"]
+    assert len(captured) == 2
 
 
-def test_reload_stalwart_identity_skips_older_kits(tmp_path, monkeypatch):
+def test_reload_identity_skips_older_kits(tmp_path, monkeypatch):
     import subprocess
 
     from scripts import apply as engine_apply
@@ -302,11 +305,11 @@ def test_reload_stalwart_identity_skips_older_kits(tmp_path, monkeypatch):
         lambda cmd, **_kwargs: captured.append(cmd) or subprocess.CompletedProcess(cmd, 0),
     )
     kit = _stalwart_kit(tmp_path / "old", supports_reload=False)
-    engine_apply.reload_stalwart_identity([{"name": "stalwart", "path": str(kit)}], verbose=False)
+    engine_apply.reload_identity([{"name": "stalwart", "path": str(kit)}], verbose=False)
     assert captured == []
 
 
-def test_reload_stalwart_identity_failure_warns_without_failing(tmp_path, monkeypatch, capsys):
+def test_reload_identity_failure_warns_without_failing(tmp_path, monkeypatch, capsys):
     import subprocess
 
     from scripts import apply as engine_apply
@@ -317,7 +320,7 @@ def test_reload_stalwart_identity_failure_warns_without_failing(tmp_path, monkey
         return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="Discovery fetch failed\n")
 
     monkeypatch.setattr(engine_apply.subprocess, "run", fake_run)
-    engine_apply.reload_stalwart_identity([{"name": "stalwart", "path": str(kit)}], verbose=False)
+    engine_apply.reload_identity([{"name": "stalwart", "path": str(kit)}], verbose=False)
     err = capsys.readouterr().err
     assert "webmail SSO will fail" in err
     assert "Discovery fetch failed" in err

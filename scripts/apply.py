@@ -553,7 +553,7 @@ def apply_engine(
         if verbose:
             print(NOTHING_TO_UPDATE)
         # Caddy is already serving, so a directory a kit left pending can load.
-        reload_stalwart_identity(enabled, verbose=verbose)
+        reload_identity(enabled, verbose=verbose)
         return ApplyResult(kits=tuple(kit_results), caddy="nothing to update")
 
     warn_standalone_caddy_conflicts()
@@ -579,7 +579,7 @@ def apply_engine(
                 "Re-run with more detail: bash update.sh --verbose"
             ) from exc
         raise
-    reload_stalwart_identity(enabled, verbose=verbose)
+    reload_identity(enabled, verbose=verbose)
     record_update_lock(spec)
     if verbose:
         print()
@@ -593,49 +593,59 @@ def apply_engine(
     return ApplyResult(kits=tuple(kit_results), caddy="ok")
 
 
-def reload_stalwart_identity(enabled: list[dict], *, verbose: bool = True) -> None:
-    """Ask Stalwart to fetch Kanidm discovery now that Caddy can answer for it.
+# Kits that start before the shared Caddy can serve Kanidm, so they load their
+# OIDC provider late. Each has `apply.sh --reload-identity`; the value names what
+# breaks until it succeeds.
+RELOAD_IDENTITY_KITS: dict[str, tuple[str, str]] = {
+    "stalwart": ("Stalwart could not load the Kanidm OIDC directory", "webmail SSO"),
+    "headscale": ("Headscale could not load its Kanidm OIDC provider", "joining the tailnet"),
+}
 
-    The stalwart kit applies before this Caddyfile is loaded, so its OIDC
-    directory cannot be built on a fresh deploy. This runs on every apply and
-    update; the kit returns quickly when the directory is already live. A
-    failure only affects webmail SSO, so it is reported without failing the
-    rest of the deploy, and the next apply or update retries.
+
+def reload_identity(enabled: list[dict], *, verbose: bool = True) -> None:
+    """Let kits fetch Kanidm discovery now that Caddy can answer for it.
+
+    Those kits apply before this Caddyfile is loaded, so on a fresh deploy
+    their OIDC provider cannot be reached yet. This runs on every apply and
+    update; a kit returns quickly when its provider is already live. A
+    failure only affects sign-in for that kit, so it is reported without
+    failing the rest of the deploy, and the next apply or update retries.
     """
-    stalwart = next((item for item in enabled if item.get("name") == "stalwart"), None)
-    if stalwart is None:
-        return
-    kit_root = resolve_kit_path(stalwart, PROJECT_ROOT)
-    script = kit_root / "apply.sh"
-    kit_apply = kit_root / "scripts" / "apply.py"
-    if not script.is_file() or not kit_apply.is_file():
-        return
-    if "--reload-identity" not in kit_apply.read_text(errors="replace"):
-        return
-    if verbose:
-        print("Checking Stalwart's Kanidm directory now that Caddy is up…")
-    result = subprocess.run(
-        ["bash", str(script), "--reload-identity"],
-        cwd=kit_root,
-        capture_output=True,
-        text=True,
-        env=kit_child_env(hostfs.isolated_child_env(), verbose=verbose),
-    )
-    stdout = result.stdout or ""
-    stderr = result.stderr or ""
-    if verbose:
-        if stdout:
-            print(stdout, end="" if stdout.endswith("\n") else "\n")
-        if stderr:
-            print(stderr, end="" if stderr.endswith("\n") else "\n", file=sys.stderr)
-    if result.returncode != 0:
-        detail = "" if verbose else f"\n{tail_lines(combined_output(result))}"
-        print(
-            "Warning: Stalwart could not load the Kanidm OIDC directory, so webmail "
-            "SSO will fail until it does. The next apply or update retries "
-            f"automatically.{detail}",
-            file=sys.stderr,
+    for service in enabled:
+        name = service.get("name")
+        if name not in RELOAD_IDENTITY_KITS:
+            continue
+        kit_root = resolve_kit_path(service, PROJECT_ROOT)
+        script = kit_root / "apply.sh"
+        kit_apply = kit_root / "scripts" / "apply.py"
+        if not script.is_file() or not kit_apply.is_file():
+            continue
+        if "--reload-identity" not in kit_apply.read_text(errors="replace"):
+            continue
+        if verbose:
+            print(f"Checking {name}'s Kanidm sign-in now that Caddy is up…")
+        result = subprocess.run(
+            ["bash", str(script), "--reload-identity"],
+            cwd=kit_root,
+            capture_output=True,
+            text=True,
+            env=kit_child_env(hostfs.isolated_child_env(), verbose=verbose),
         )
+        stdout = result.stdout or ""
+        stderr = result.stderr or ""
+        if verbose:
+            if stdout:
+                print(stdout, end="" if stdout.endswith("\n") else "\n")
+            if stderr:
+                print(stderr, end="" if stderr.endswith("\n") else "\n", file=sys.stderr)
+        if result.returncode != 0:
+            problem, feature = RELOAD_IDENTITY_KITS[name]
+            detail = "" if verbose else f"\n{tail_lines(combined_output(result))}"
+            print(
+                f"Warning: {problem}, so {feature} will fail until it does. The next apply "
+                f"or update retries automatically.{detail}",
+                file=sys.stderr,
+            )
 
 
 def reload_caddy(*, verbose: bool = True) -> None:

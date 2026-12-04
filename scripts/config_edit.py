@@ -72,6 +72,15 @@ KIT_CATALOG: tuple[dict[str, Any], ...] = (
         "orchestrate": True,
         "branch": DEFAULT_KIT_BRANCH,
     },
+    {
+        "name": "headscale",
+        "dirname": "headscale-easy-deploy",
+        "repo": "https://github.com/opencomp-eu/headscale-easy-deploy.git",
+        "fragment": ".headscale-easy-deploy/integration/caddy.caddy",
+        "label": "Headscale",
+        "orchestrate": True,
+        "branch": DEFAULT_KIT_BRANCH,
+    },
 )
 
 WIZARD_NAME = "wizard.sh"

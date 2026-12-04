@@ -17,6 +17,8 @@ A workspace runs one of two collaboration paths on a shared core. Kanidm (sign-i
 
 The wizard asks for the path first. In `engine.yaml`, set `engine.stack`; when it is unset, the engine picks `nextcloud` if `services.nextcloud` is enabled and `opencloud-matrix` otherwise. Enabling a kit from the other path is an error. On the Nextcloud path the engine also turns Bulwark off in the Stalwart kit.
 
+Either path can add **[Headscale](https://github.com/opencomp-eu/headscale-easy-deploy)**, a private Tailscale network for staff devices. Devices join with `tailscale up --login-server https://vpn.<domain>` and sign in through Kanidm; members of the Kanidm group `tailnet-users` may join. The VPS joins the tailnet itself (as `server.tailnet.<domain>`), so staff reach it and its services over the private network. Add-on kits live in `ADDON_KITS` in `scripts/stacks.py`: they apply last and never decide the path.
+
 Paths live in [`scripts/stacks.py`](scripts/stacks.py): which kits a path has, their apply order, and the kit settings it enforces. Per-kit wiring lives in adapters under [`scripts/integrations/`](scripts/integrations/): `IdentityConsumer` (sign in through Kanidm) and `MailConsumer` (a webmail client of Stalwart). Retiring a path means deleting its `Stack`, its kits in `KIT_CATALOG`, its adapters, and its row in `wizard.sh`.
 
 ## Identity
@@ -216,6 +218,8 @@ Checkout layout (siblings of this repo), cloned on `engine.kit_branch` (default 
 - `../opencloud-easy-deploy` ← `https://github.com/opencomp-eu/opencloud-easy-deploy.git`
 - `../matrix-easy-deploy` ← `https://github.com/opencomp-eu/matrix-easy-deploy.git`
 - `../stalwart-easy-deploy` ← `https://github.com/opencomp-eu/stalwart-easy-deploy.git`
+- `../nextcloud-easy-deploy` ← `https://github.com/opencomp-eu/nextcloud-easy-deploy.git`
+- `../headscale-easy-deploy` ← `https://github.com/opencomp-eu/headscale-easy-deploy.git` (optional add-on)
 
 ## `engine.yaml`
 
@@ -234,6 +238,9 @@ When Kanidm and an app kit are enabled, `apply.sh` writes integration sidecars s
 4. Stalwart directory → `.stalwart-easy-deploy/integration/identity-provider.yaml`
 5. Nextcloud `user_oidc` provider → `.nextcloud-easy-deploy/integration/oidc-provider.yaml`
 6. Nextcloud Mail provisioning (Stalwart IMAP, SMTP, Sieve) → `.nextcloud-easy-deploy/integration/mail.yaml`
+7. Headscale OIDC → `.headscale-easy-deploy/integration/oidc-provider.yaml` (issuer, client ID, and a reference to Kanidm's `oidc-secrets.d/headscale.yaml`). The client's scope map is limited to the Kanidm group `tailnet-users`, which Kanidm creates with the operator in it.
+
+Stalwart and Headscale start before the shared Caddy, so on a fresh deploy Kanidm is not reachable yet. After Caddy starts, the engine runs `apply.sh --reload-identity` in each, and they load Kanidm then.
 
 The Nextcloud client is confidential. Its secret does not exist until Kanidm applies, so the provider sidecar holds a reference to Kanidm's `oidc-secrets.d/nextcloud.yaml`, which the Nextcloud kit reads when it applies. The client also declares a `nextcloud-admins` Kanidm group; Kanidm creates it, adds the first operator account, and maps members to Nextcloud's `admin` group.
 
@@ -268,7 +275,7 @@ identity:
       mail_domain: other-vps.example
 ```
 
-**Opt out:** `identity.wire: false`, or `auth.oidc.managed: false` / `auth.oidc.provider: keycloak` on OpenCloud or Nextcloud, or `features.sso.managed: false` / a non-Kanidm `features.sso.providers` list on Matrix, or `identity.managed: false` on Stalwart. `mail.managed: false` on Nextcloud stops the Nextcloud Mail wiring.
+**Opt out:** `identity.wire: false`, or `auth.oidc.managed: false` / `auth.oidc.provider: keycloak` on OpenCloud or Nextcloud, or `features.sso.managed: false` / a non-Kanidm `features.sso.providers` list on Matrix, or `identity.managed: false` on Stalwart, or `auth.oidc.managed: false` on Headscale. `mail.managed: false` on Nextcloud stops the Nextcloud Mail wiring.
 
 ## MVP limits
 

@@ -7,6 +7,7 @@ delete its adapter modules and their entries here (see scripts/stacks.py).
 from __future__ import annotations
 
 from scripts.integrations.base import IdentityConsumer, MailConsumer, MailServer, WireContext
+from scripts.integrations.headscale import HeadscaleConsumer
 from scripts.integrations.matrix import MatrixConsumer
 from scripts.integrations.nextcloud import NextcloudConsumer, NextcloudMail
 from scripts.integrations.opencloud import OpenCloudConsumer
@@ -18,6 +19,7 @@ IDENTITY_CONSUMERS: tuple[IdentityConsumer, ...] = (
     MatrixConsumer(),
     StalwartConsumer(),
     NextcloudConsumer(),
+    HeadscaleConsumer(),
 )
 
 MAIL_CONSUMERS: tuple[MailConsumer, ...] = (NextcloudMail(),)
