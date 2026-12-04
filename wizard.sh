@@ -29,6 +29,7 @@ usage() {
 	echo
 	echo "  --stack    opencloud-matrix: Kanidm, Stalwart + Bulwark, OpenCloud, Matrix"
 	echo "             nextcloud:        Kanidm, Stalwart, Nextcloud (Collabora, Talk, Mail)"
+	echo "             Either path can add Headscale (a private Tailscale network)."
 	echo "  --branch   Git branch to clone (default: master)"
 }
 
@@ -72,13 +73,15 @@ stack_kits() {
 				"kanidm|Kanidm|Enable Kanidm (identity)?|y|y" \
 				"opencloud|OpenCloud|Enable OpenCloud (files, office)?|y|y" \
 				"matrix|Matrix|Enable Matrix (chat, calls)?|y|n" \
-				"stalwart|Stalwart|Enable Stalwart (mail + Bulwark webmail)?|y|n"
+				"stalwart|Stalwart|Enable Stalwart (mail + Bulwark webmail)?|y|n" \
+				"headscale|Headscale|Enable a private VPN (Headscale tailnet for staff devices and this server)?|n|n"
 			;;
 		nextcloud)
 			printf '%s\n' \
 				"kanidm|Kanidm|Enable Kanidm (identity)?|y|y" \
 				"stalwart|Stalwart|Enable Stalwart (mail, read in Nextcloud Mail)?|y|y" \
-				"nextcloud|Nextcloud|Enable Nextcloud (files, Collabora, Talk, calendar, contacts, mail)?|y|y"
+				"nextcloud|Nextcloud|Enable Nextcloud (files, Collabora, Talk, calendar, contacts, mail)?|y|y" \
+				"headscale|Headscale|Enable a private VPN (Headscale tailnet for staff devices and this server)?|n|n"
 			;;
 		*)
 			return 1

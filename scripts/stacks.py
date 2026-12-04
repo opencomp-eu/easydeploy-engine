@@ -1,7 +1,8 @@
 """Deployment paths: which collaboration suite runs on the shared identity and mail core.
 
 Every workspace runs exactly one path. Kanidm (identity) and Stalwart (mail) are
-the core every path shares. Each path adds its own collaboration kits on top:
+the core every path shares. Add-on kits (Headscale, a private Tailscale network)
+are optional on every path. Each path adds its own collaboration kits on top:
 
 - ``opencloud-matrix``: OpenCloud (files, office) and Matrix (chat, calls), with
   Bulwark as webmail.
@@ -21,6 +22,8 @@ from types import MappingProxyType
 from typing import Any
 
 CORE_KITS: tuple[str, ...] = ("kanidm", "stalwart")
+# Optional on every path; they never decide which path a workspace runs.
+ADDON_KITS: tuple[str, ...] = ("headscale",)
 
 
 @dataclass(frozen=True)
@@ -51,7 +54,7 @@ OPENCLOUD_MATRIX = Stack(
     label="OpenCloud + Matrix",
     summary="OpenCloud files and office, Matrix chat and calls, Bulwark webmail",
     suite=("opencloud", "matrix"),
-    apply_order=("kanidm", "matrix", "opencloud", "stalwart"),
+    apply_order=("kanidm", "matrix", "opencloud", "stalwart", *ADDON_KITS),
 )
 
 NEXTCLOUD = Stack(
@@ -61,7 +64,7 @@ NEXTCLOUD = Stack(
     suite=("nextcloud",),
     # Stalwart applies before Nextcloud so its recovery admin secret exists when
     # Nextcloud Mail provisioning is configured.
-    apply_order=("kanidm", "stalwart", "nextcloud"),
+    apply_order=("kanidm", "stalwart", "nextcloud", *ADDON_KITS),
     kit_policy=MappingProxyType({"stalwart": MappingProxyType({"bulwark": {"enabled": False}})}),
 )
 
@@ -135,5 +138,5 @@ def _mixed_paths_message(kit_names: Iterable[str]) -> str:
     detail = "; ".join(f"{label}: {', '.join(sorted(kits))}" for label, kits in sorted(by_path.items()))
     return (
         "A workspace runs one collaboration path, but services from several are enabled "
-        f"({detail}). Kanidm and Stalwart work with either path."
+        f"({detail}). Kanidm, Stalwart, and Headscale work with either path."
     )
