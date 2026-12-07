@@ -243,3 +243,43 @@ def test_firewall_finds_iptables_outside_a_user_path(monkeypatch):
     monkeypatch.setattr(access_firewall.shutil, "which", which)
     assert access_firewall.any_iptables(4) == "iptables"
     assert "/usr/sbin" in (seen[0] or "")
+
+
+def _with_nextcloud(tmp_path: Path) -> list[dict]:
+    kit = tmp_path / "nextcloud-easy-deploy"
+    kit.mkdir()
+    (kit / "deploy.yaml").write_text("nextcloud:\n  domain: cloud.acme.test\n")
+    return [*_headscale(tmp_path), {"name": "nextcloud", "path": kit}]
+
+
+def test_share_links_setting_must_be_a_boolean():
+    assert access.access_settings({"access": {"mode": "private", "share_links": True}}).share_links
+    with pytest.raises(ValueError):
+        access.access_settings({"access": {"share_links": "yes"}})
+
+
+def test_share_links_open_only_nextcloud_share_paths(tmp_path: Path):
+    enabled = _with_nextcloud(tmp_path)
+    off = access.AccessSettings(mode="private")
+    assert access.open_paths(off, enabled, tmp_path) == {}
+    on = access.AccessSettings(mode="private", share_links=True)
+    paths = access.open_paths(on, enabled, tmp_path)
+    assert list(paths) == ["cloud.acme.test"]
+    assert "'/s/*'" in paths["cloud.acme.test"] and "/login" not in paths["cloud.acme.test"]
+    without_nextcloud = [item for item in enabled if item["name"] != "nextcloud"]
+    assert access.open_paths(on, without_nextcloud, tmp_path) == {}
+
+
+def test_gate_with_open_paths_uses_one_expression_matcher():
+    text, gated = access.gate_caddyfile(
+        FRAGMENTS,
+        public=PUBLIC,
+        allowed=ALLOWED,
+        open_paths={"cloud.acme.test": "path('/s/*')", "office.acme.test": "path('/s/*')"},
+    )
+    assert "cloud.acme.test" in gated
+    assert (
+        "\t@easydeploy_tailnet expression `remote_ip('100.64.0.0/10', 'fd7a:115c:a1e0::/48', "
+        "'172.19.0.0/16') || path('/s/*')`"
+    ) in text
+    assert "@easydeploy_tailnet remote_ip 100.64.0.0/10" in text  # admin stays plain

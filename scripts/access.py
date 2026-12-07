@@ -5,6 +5,7 @@ engine.yaml:
     access:
       mode: private          # public (default) | private
       public_hosts: []       # extra site addresses to leave public
+      share_links: false     # let anyone open Nextcloud public share links
 
 In private mode the engine:
 
@@ -14,6 +15,9 @@ In private mode the engine:
 - has the firewall drop mail-client ports (IMAP, POP3, submission, Sieve)
   and public IPv6 HTTPS unless they arrive on tailscale0 (see
   access_firewall.py). Port 25 stays public so mail keeps arriving;
+- with share_links, leaves Nextcloud's public share pages (and the static
+  files they load) open to everyone, so links sent to people outside the
+  workspace keep working. Sign-in, the apps and the APIs stay gated;
 - asks the Headscale kit to answer each gated hostname with this server's
   tailnet addresses (MagicDNS), and to use its guarded device policy.
 
@@ -72,10 +76,32 @@ p{color:#4b5563}
 </html>"""
 
 
+# Nextcloud public share links, without sign-in: the share page, its
+# download and WebDAV endpoints, previews, and the static files it loads.
+# Everything else (login, apps, OCS and DAV APIs) stays behind the gate.
+NEXTCLOUD_SHARE_PATHS = (
+    "/s/*",
+    "/index.php/s/*",
+    "/public.php/*",
+    "/index.php/apps/files_sharing/publicpreview/*",
+    "/index.php/apps/theming/*",
+    "/index.php/core/preview*",
+    "/index.php/csrftoken",
+    "/index.php/js/*",
+    "/index.php/css/*",
+    "/favicon.ico",
+)
+STATIC_ASSETS = (
+    r"^/(core|apps|custom_apps|dist|themes|resources)/"
+    r"[^?]*\\.(js|mjs|css|map|svg|png|gif|jpg|jpeg|webp|ico|woff2?|ttf|otf|json|wasm)$"
+)
+
+
 @dataclass(frozen=True)
 class AccessSettings:
     mode: str = "public"
     public_hosts: tuple[str, ...] = field(default_factory=tuple)
+    share_links: bool = False
 
     @property
     def private(self) -> bool:
@@ -93,7 +119,10 @@ def access_settings(config: dict) -> AccessSettings:
     if not isinstance(raw, list):
         raise ValueError("access.public_hosts must be a list of hostnames")
     hosts = tuple(dict.fromkeys(_host(item) for item in raw if _host(item)))
-    return AccessSettings(mode=mode, public_hosts=hosts)
+    share = block.get("share_links", False)
+    if not isinstance(share, bool):
+        raise ValueError("access.share_links must be true or false")
+    return AccessSettings(mode=mode, public_hosts=hosts, share_links=share)
 
 
 def validate_access(settings: AccessSettings, enabled: list[dict], project_root: Path) -> None:
@@ -143,6 +172,20 @@ def public_hosts(settings: AccessSettings, enabled: list[dict], project_root: Pa
         elif service["name"] == "kanidm":
             hosts.add(_host(read_kanidm_domain(root)))
     return hosts
+
+
+def open_paths(settings: AccessSettings, enabled: list[dict], project_root: Path) -> dict[str, str]:
+    """Gated hosts with paths anyone may open: {host: CEL condition}."""
+    if not (settings.private and settings.share_links):
+        return {}
+    from scripts.integrations.nextcloud import read_nextcloud_domain
+
+    nextcloud = next((item for item in enabled if item["name"] == "nextcloud"), None)
+    if nextcloud is None:
+        return {}
+    paths = ", ".join(f"'{path}'" for path in NEXTCLOUD_SHARE_PATHS)
+    condition = f"path({paths}) || path_regexp('{STATIC_ASSETS}')"
+    return {_host(read_nextcloud_domain(resolve_kit_path(nextcloud, project_root))): condition}
 
 
 # ---------------------------------------------------------------------------
@@ -234,15 +277,22 @@ def _indent(lines: list[str], prefix: str = "\t") -> list[str]:
     return [f"{prefix}{line}" if line.strip() else line for line in lines]
 
 
-def gate_site(site: SiteBlock, allowed: list[str]) -> list[str]:
-    """Serve the site to allowed sources only; everyone else gets the private page."""
+def gate_site(site: SiteBlock, allowed: list[str], open_condition: str = "") -> list[str]:
+    """Serve the site to allowed sources only; everyone else gets the private page.
+
+    open_condition, a CEL expression over the request, lets anyone through
+    when it holds (public share links)."""
     hoisted: list[str] = []
     inner: list[str] = []
     for statement in _statements(site.body):
         (hoisted if _directive(statement) in SITE_LEVEL_DIRECTIVES else inner).extend(statement)
     out = [f"{site.header} {{"]
     out.extend(_indent(_dedent(hoisted)))
-    out.append(f"\t{MATCHER} remote_ip {' '.join(allowed)}")
+    if open_condition:
+        sources = ", ".join(f"'{source}'" for source in allowed)
+        out.append(f"\t{MATCHER} expression `remote_ip({sources}) || {open_condition}`")
+    else:
+        out.append(f"\t{MATCHER} remote_ip {' '.join(allowed)}")
     out.append(f"\thandle {MATCHER} {{")
     out.extend(_indent(_dedent(inner), "\t\t"))
     out.append("\t}")
@@ -266,8 +316,11 @@ def _dedent(lines: list[str]) -> list[str]:
     return [line[cut:] if line.strip() else "" for line in lines]
 
 
-def gate_caddyfile(text: str, *, public: set[str], allowed: list[str]) -> tuple[str, list[str]]:
+def gate_caddyfile(
+    text: str, *, public: set[str], allowed: list[str], open_paths: dict[str, str] | None = None
+) -> tuple[str, list[str]]:
     """Gate every site that is not public. Returns (text, gated hostnames)."""
+    open_paths = open_paths or {}
     out: list[str] = []
     gated: list[str] = []
     for part in parse_sites(text):
@@ -290,7 +343,10 @@ def gate_caddyfile(text: str, *, public: set[str], allowed: list[str]) -> tuple[
             out.extend(part.body)
             out.append("}")
             continue
-        out.extend(gate_site(part, allowed))
+        conditions = {open_paths[host] for host in part.addresses if host in open_paths}
+        if len(conditions) > 1:
+            raise ValueError(f"cannot gate {part.header!r}: its hostnames open different paths")
+        out.extend(gate_site(part, allowed, next(iter(conditions), "")))
         gated.extend(host for host in part.addresses if host not in gated)
     return "\n".join(out), gated
 

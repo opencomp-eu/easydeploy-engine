@@ -633,7 +633,12 @@ def render_access_caddyfile(
     if not skip_runtime:
         ensure_docker_network(network)
     public = access.public_hosts(settings, enabled, PROJECT_ROOT)
-    return access.gate_caddyfile(text, public=public, allowed=access.allowed_sources(network))
+    return access.gate_caddyfile(
+        text,
+        public=public,
+        allowed=access.allowed_sources(network),
+        open_paths=access.open_paths(settings, enabled, PROJECT_ROOT),
+    )
 
 
 def apply_access_firewall(settings: "access.AccessSettings", *, verbose: bool = True) -> None:
