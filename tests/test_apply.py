@@ -332,3 +332,25 @@ def test_engine_update_spec_lock_path():
     spec = engine_update_spec()
     assert spec.lock_path == STATE_DIR / "update.lock"
     assert spec.compose_projects == ("easydeploy-engine",)
+
+
+def test_seed_kit_deploy_fills_missing_image_tags_from_the_example(tmp_path: Path):
+    """A platform-rendered kit file has no tags; apply must not fall back to stale code defaults."""
+    kit = tmp_path / "kanidm-easy-deploy"
+    kit.mkdir()
+    (kit / "deploy.yaml.example").write_text(
+        "kanidm:\n  domain: idm.example.com\n  tag: '1.12.2'\n  tools_tag: '1.12.2'\n"
+        "admin_ui:\n  enabled: true\n  tag: v0.2.0\n"
+    )
+    kits = tmp_path / "kits"
+    kits.mkdir()
+    (kits / "kanidm.yaml").write_text("kanidm:\n  domain: idm.acme.test\n  tools_tag: '1.12.0'\n")
+    service = {"name": "kanidm", "path": kit, "deploy": None}
+    import yaml
+
+    dest = seed_kit_deploy(service, tmp_path, verbose=False)
+    deployed = yaml.safe_load(dest.read_text())
+    assert deployed["kanidm"]["tag"] == "1.12.2"
+    assert deployed["kanidm"]["tools_tag"] == "1.12.0"  # an operator pin is kept
+    assert deployed["kanidm"]["domain"] == "idm.acme.test"
+    assert deployed["admin_ui"] == {"tag": "v0.2.0"}  # same fields update.sh merges

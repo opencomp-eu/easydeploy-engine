@@ -51,6 +51,55 @@ def _merge_version_fields(
     return changes
 
 
+def _fill_missing_version_fields(dest: dict[str, Any], source: dict[str, Any], *, prefix: str = "") -> list[str]:
+    """Like _merge_version_fields, but only where dest has no value yet."""
+    changes: list[str] = []
+    for key, value in source.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            current = dest.get(key)
+            if current is not None and not isinstance(current, dict):
+                continue
+            if current is None:
+                current = {}
+            nested = _fill_missing_version_fields(current, value, prefix=path)
+            if nested:
+                dest[key] = current
+                changes.extend(nested)
+            continue
+        if str(dest.get(key) or "").strip():
+            continue
+        dest[key] = value
+        changes.append(f"{path}: {value!r}")
+    return changes
+
+
+def fill_missing_image_tags(kit_root: Path, deploy_path: Path) -> list[str]:
+    """Give a seeded kit deploy.yaml the example's image tags where it sets none.
+
+    A kit without a tag falls back to a default in its own code, which can lag
+    behind deploy.yaml.example (Renovate bumps only the example) and so behind
+    what update.sh already installed. Applying with that default would
+    downgrade the image, and Kanidm and Nextcloud refuse a database written by
+    a newer version. Tags the operator sets are kept.
+    """
+    example_path = kit_root / "deploy.yaml.example"
+    if not example_path.is_file() or not deploy_path.is_file():
+        return []
+    versions = _extract_version_fields(yaml.safe_load(example_path.read_text()) or {})
+    if not versions:
+        return []
+    deploy = yaml.safe_load(deploy_path.read_text()) or {}
+    if not isinstance(deploy, dict):
+        raise ValueError(f"{deploy_path}: root must be a mapping")
+    # Same fields update.sh merges every night, so apply and update agree.
+    changes = _fill_missing_version_fields(deploy, versions)
+    if changes:
+        with deploy_path.open("w") as handle:
+            yaml.safe_dump(deploy, handle, default_flow_style=False, sort_keys=False)
+    return changes
+
+
 def sync_image_tags_for_service(
     service: dict,
     project_root: Path,

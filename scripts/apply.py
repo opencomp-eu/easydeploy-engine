@@ -368,6 +368,11 @@ def seed_kit_deploy(
         )
     if set_proxy_integrate(kit_root) and verbose:
         print(f"Set proxy.mode: integrate on {dest}")
+    from scripts.version_sync import fill_missing_image_tags
+
+    filled = fill_missing_image_tags(kit_root, dest)
+    if filled and verbose:
+        print(f"Image tags from {service['name']} deploy.yaml.example: {', '.join(filled)}")
     if engine_schedules and disable_kit_backup_schedule(kit_root) and verbose:
         print(f"Disabled the {service['name']} backup timer; the engine's scheduled backup covers it")
     if stack is not None and apply_kit_policy(kit_root, stack.policy_for(service["name"])) and verbose:
