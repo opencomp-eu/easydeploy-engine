@@ -71,6 +71,7 @@ p{color:#4b5563}
 <body>
 <h1>This workspace is private</h1>
 <p>It only opens on devices connected to its Secure network. Open the Tailscale app, connect, and reload this page.</p>
+<p>Already connected? Reload with Ctrl+Shift+R (Cmd+Shift+R on a Mac), or close and reopen the browser: it may still be using its connection from before.</p>
 <p>New here? Ask your administrator to add you to the Secure network.</p>
 </body>
 </html>"""
