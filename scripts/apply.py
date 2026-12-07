@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from scripts import access
 from scripts.audit_schedule import reconcile_audit_schedule
 from scripts.auto_update import auto_update_settings, reconcile_update_schedule
 from scripts.audit_wire import audit_settings, wire_audit
@@ -57,6 +58,8 @@ COMPOSE_ENV_PATH = STATE_DIR / "compose.env"
 ENGINE_PATH = PROJECT_ROOT / "engine.yaml"
 CADDY_TEMPLATE = PROJECT_ROOT / "caddy" / "Caddyfile.template"
 CADDYFILE = PROJECT_ROOT / "caddy" / "Caddyfile"
+# The access mode last applied (read by easydeploy-access.service at boot).
+ACCESS_STATE = STATE_DIR / "access.json"
 DEFAULT_NETWORK = "easydeploy-net"
 
 KNOWN_STANDALONE_CADDY_CONTAINERS = (
@@ -492,6 +495,11 @@ def apply_engine(
     config = load_engine()
     enabled = validate_engine(config)
     stack = engine_stack(config, enabled)
+    access_mode = access.access_settings(config)
+    access.validate_access(access_mode, enabled, PROJECT_ROOT)
+    network = str((config.get("engine") or {}).get("network") or DEFAULT_NETWORK)
+    if not skip_runtime:
+        access.guard_lockout(access_mode, ACCESS_STATE)
 
     identity = config.get("identity") or {}
     should_apply_kits = (not skip_kits) and (apply_kits or to_bool(identity.get("apply_kits")))
@@ -516,6 +524,7 @@ def apply_engine(
         *wire_embed(config, enabled, PROJECT_ROOT),
         *wire_audit(config, enabled, PROJECT_ROOT),
     ]
+    access.write_access_mode(access_mode, enabled, PROJECT_ROOT)
     if verbose:
         for line in notes:
             print(line)
@@ -531,9 +540,11 @@ def apply_engine(
         )
 
     fragments = collect_fragments(enabled)
+    caddyfile, gated = render_access_caddyfile(fragments, enabled, access_mode, network, skip_runtime=skip_runtime)
 
     CADDYFILE.parent.mkdir(parents=True, exist_ok=True)
-    CADDYFILE.write_text(render_caddyfile(fragments))
+    CADDYFILE.write_text(caddyfile)
+    names_changed = access.write_tailnet_names(access_mode, enabled, PROJECT_ROOT, gated)
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     COMPOSE_ENV_PATH.write_text(f"EDE_CADDYFILE={CADDYFILE.resolve()}\n")
@@ -548,16 +559,23 @@ def apply_engine(
     if skip_runtime:
         return ApplyResult(kits=tuple(kit_results), caddy="skipped")
 
+    if names_changed:
+        for line in access.refresh_tailnet_names(
+            enabled, PROJECT_ROOT, env=kit_child_env(hostfs.isolated_child_env(), verbose=verbose)
+        ):
+            if verbose:
+                print(line)
+
     spec = engine_update_spec()
     if not force and should_skip_update(spec, skip_pull=skip_pull, verbose=verbose):
         if verbose:
             print(NOTHING_TO_UPDATE)
         # Caddy is already serving, so a directory a kit left pending can load.
         reload_identity(enabled, verbose=verbose)
+        apply_access_firewall(access_mode, verbose=verbose)
         return ApplyResult(kits=tuple(kit_results), caddy="nothing to update")
 
     warn_standalone_caddy_conflicts()
-    network = str((config.get("engine") or {}).get("network") or DEFAULT_NETWORK)
     ensure_docker_network(network)
     if overlay is not None:
         ensure_docker_network("caddy_net")
@@ -580,17 +598,51 @@ def apply_engine(
             ) from exc
         raise
     reload_identity(enabled, verbose=verbose)
+    apply_access_firewall(access_mode, verbose=verbose)
     record_update_lock(spec)
     if verbose:
         print()
         print("=== Easy Deploy Engine summary ===")
         print(f"Network:   {network}")
+        print(f"Access:    {access_mode.mode}" + (f" ({len(gated)} site(s) tailnet-only)" if gated else ""))
         print("Caddy:     easydeploy_caddy (ports 80/443)")
         print(f"Caddyfile: {CADDYFILE}")
         for name, path, _ in fragments:
             print(f"  - {name}: {path}")
         print()
     return ApplyResult(kits=tuple(kit_results), caddy="ok")
+
+
+def render_access_caddyfile(
+    fragments: list[tuple[str, Path, str]],
+    enabled: list[dict],
+    settings: "access.AccessSettings",
+    network: str,
+    *,
+    skip_runtime: bool = False,
+) -> tuple[str, list[str]]:
+    """The Caddyfile, with every non-public site gated in private mode. Returns (text, gated)."""
+    text = render_caddyfile(fragments)
+    if not settings.private:
+        return text, []
+    if not skip_runtime:
+        ensure_docker_network(network)
+    public = access.public_hosts(settings, enabled, PROJECT_ROOT)
+    return access.gate_caddyfile(text, public=public, allowed=access.allowed_sources(network))
+
+
+def apply_access_firewall(settings: "access.AccessSettings", *, verbose: bool = True) -> None:
+    """Match the firewall to the access mode. A failure here fails the apply in private mode."""
+    try:
+        notes = access.reconcile_firewall(settings, PROJECT_ROOT, ACCESS_STATE)
+    except Exception as exc:
+        if settings.private:
+            raise RuntimeError(f"Guarded access firewall could not be applied: {exc}") from exc
+        print(f"Warning: could not remove the Guarded access firewall ({exc})", file=sys.stderr)
+        return
+    if verbose:
+        for line in notes:
+            print(f"Firewall: {line}")
 
 
 # Kits that start before the shared Caddy can serve Kanidm, so they load their

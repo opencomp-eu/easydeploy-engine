@@ -53,6 +53,14 @@ audit:
   retention_days: 365
   # hold: true   # stop deleting events during an investigation
 
+# Guarded access (needs services.headscale). private: only devices on the
+# tailnet reach the apps; the Headscale login server and Kanidm sign-in stay
+# public, as does port 25. See README "Guarded access".
+access:
+  mode: public
+  # public_hosts:
+  #   - status.example.com
+
 # Same-VPS Kanidm ↔ OpenCloud / Matrix / Stalwart / Nextcloud. Sidecars are written
 # into each kit's .*/integration/ directory (operator deploy.yaml is not rewritten).
 # On the Nextcloud path the engine also points Nextcloud Mail at Stalwart
