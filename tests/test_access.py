@@ -217,7 +217,7 @@ def test_firewall_apply_builds_chains_idempotently(monkeypatch):
         return Result(0)
 
     monkeypatch.setattr(access_firewall, "run", fake_run)
-    monkeypatch.setattr(access_firewall.shutil, "which", lambda name: f"/usr/sbin/{name}")
+    monkeypatch.setattr(access_firewall.shutil, "which", lambda name, path=None: f"/usr/sbin/{name}")
     access_firewall.apply("private")
     inserts = [call for call in calls if call[1] == "-I"]
     assert ("iptables", "-I", "DOCKER-USER", "1", "-j", "EDE-ACCESS-FWD") in inserts
@@ -230,3 +230,16 @@ def test_firewall_refuses_private_without_docker_user(monkeypatch):
     monkeypatch.setattr(access_firewall, "any_iptables", lambda family: "iptables" if family == 4 else None)
     with pytest.raises(access_firewall.FirewallError, match="DOCKER-USER"):
         access_firewall.apply("private")
+
+
+def test_firewall_finds_iptables_outside_a_user_path(monkeypatch):
+    seen: list[str | None] = []
+
+    def which(name, path=None):
+        seen.append(path)
+        return f"/usr/sbin/{name}" if path and "/usr/sbin" in path else None
+
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(access_firewall.shutil, "which", which)
+    assert access_firewall.any_iptables(4) == "iptables"
+    assert "/usr/sbin" in (seen[0] or "")

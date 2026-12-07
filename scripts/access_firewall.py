@@ -48,12 +48,24 @@ class FirewallError(RuntimeError):
     pass
 
 
+# A non-root user's PATH often lacks the sbin directories iptables lives in;
+# sudo runs it by name through its own secure_path.
+SBIN_PATH = os.pathsep.join(("/usr/local/sbin", "/usr/sbin", "/sbin"))
+
+
+def _which(binary: str) -> str | None:
+    return shutil.which(binary, path=os.pathsep.join((os.environ.get("PATH", ""), SBIN_PATH)))
+
+
 def _prefix() -> list[str]:
     return [] if os.geteuid() == 0 else ["sudo", "-n"]
 
 
 def run(binary: str, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    result = subprocess.run([*_prefix(), binary, "-w", *args], capture_output=True, text=True)
+    command = [binary, "-w", *args]
+    if os.geteuid() == 0:
+        command[0] = _which(binary) or binary
+    result = subprocess.run([*_prefix(), *command], capture_output=True, text=True)
     if check and result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
         raise FirewallError(f"{binary} {' '.join(args)} failed: {detail}")
@@ -63,13 +75,13 @@ def run(binary: str, *args: str, check: bool = True) -> subprocess.CompletedProc
 def docker_iptables(family: int) -> str | None:
     """The iptables binary whose tables hold Docker's DOCKER-USER chain, if any."""
     for binary in IPTABLES[family]:
-        if shutil.which(binary) and run(binary, "-S", "DOCKER-USER", check=False).returncode == 0:
+        if _which(binary) and run(binary, "-S", "DOCKER-USER", check=False).returncode == 0:
             return binary
     return None
 
 
 def any_iptables(family: int) -> str | None:
-    return next((binary for binary in IPTABLES[family] if shutil.which(binary)), None)
+    return next((binary for binary in IPTABLES[family] if _which(binary)), None)
 
 
 def forward_rules(family: int) -> list[list[str]]:
