@@ -60,6 +60,7 @@ access:
   mode: public
   # public_hosts:
   #   - status.example.com
+  # share_links: true   # Nextcloud public share links stay open to everyone
 
 # Same-VPS Kanidm ↔ OpenCloud / Matrix / Stalwart / Nextcloud. Sidecars are written
 # into each kit's .*/integration/ directory (operator deploy.yaml is not rewritten).

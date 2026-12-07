@@ -207,6 +207,7 @@ With the Headscale kit enabled, `access.mode: private` makes the workspace reach
 access:
   mode: private        # public (default) | private
   public_hosts: []     # extra sites to leave public
+  share_links: false   # true: Nextcloud public share links keep working for everyone
 ```
 
 - **Web apps.** Every Caddy site except the Headscale login server and the Kanidm sign-in host is gated. Requests from outside the tailnet get a small "This workspace is private" page (HTTP 403, header `X-Easydeploy-Access: private`). People sign in at Kanidm to add a new device, so that host stays public; the Kanidm admin site is gated.
@@ -214,11 +215,12 @@ access:
 - **IPv6.** Docker's userland proxy carries public IPv6 to Caddy from the Docker gateway, which Caddy cannot tell apart from this server's own containers. HTTPS over public IPv6 is therefore rejected; browsers fall back to IPv4 straight away.
 - **MagicDNS.** Inside the tailnet, each gated hostname resolves to this server's tailnet addresses, so devices reach it over WireGuard. Devices must accept Tailscale DNS (the default).
 - **Device policy.** The Headscale kit switches to a guarded policy: people's devices reach this server and their own devices, not other people's. A `policy.file` in the kit's deploy.yaml still wins.
+- **Share links.** With `share_links: true`, the Nextcloud site lets anyone open its public share pages (`/s/…`, downloads, public WebDAV and previews) and the static files they load. Sign-in, the apps and the APIs stay gated. Opening a shared document in Collabora still needs the tailnet, because the office site is gated.
 - **Lockout guard.** Switching from public to private fails unless at least one person's device is connected to the tailnet. Switching back to public always works (the engine is driven over public SSH, which is never gated).
 
 The firewall lives in the `EDE-ACCESS-FWD` (from `DOCKER-USER`) and `EDE-ACCESS-IN` (from `INPUT`) chains; `easydeploy-access.service` re-applies it after a reboot or a Docker restart. It needs Docker's iptables firewall backend.
 
-What stops working for people outside the tailnet: public share links, federation (Nextcloud federated sharing, Matrix), Talk guest links, and anything else that relies on a gated site being reachable from the internet.
+What stops working for people outside the tailnet: public share links (unless `share_links: true`), federation (Nextcloud federated sharing, Matrix), Talk guest links, and anything else that relies on a gated site being reachable from the internet.
 
 ## Kit contract
 
