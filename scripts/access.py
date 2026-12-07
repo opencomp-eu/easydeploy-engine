@@ -85,6 +85,7 @@ NEXTCLOUD_SHARE_PATHS = (
     "/public.php/*",
     "/index.php/apps/files_sharing/publicpreview/*",
     "/index.php/apps/theming/*",
+    "/apps/theming/*",
     "/index.php/core/preview*",
     "/index.php/csrftoken",
     "/index.php/js/*",
@@ -95,6 +96,9 @@ STATIC_ASSETS = (
     r"^/(core|apps|custom_apps|dist|themes|resources)/"
     r"[^?]*\\.(js|mjs|css|map|svg|png|gif|jpg|jpeg|webp|ico|woff2?|ttf|otf|json|wasm)$"
 )
+# A static-file match must not reach PHP through path info
+# (/core/ajax/update.php/x.js would otherwise run update.php).
+NO_PHP = r"(?i)\\.php"
 
 
 @dataclass(frozen=True)
@@ -184,7 +188,7 @@ def open_paths(settings: AccessSettings, enabled: list[dict], project_root: Path
     if nextcloud is None:
         return {}
     paths = ", ".join(f"'{path}'" for path in NEXTCLOUD_SHARE_PATHS)
-    condition = f"path({paths}) || path_regexp('{STATIC_ASSETS}')"
+    condition = f"path({paths}) || (path_regexp('{STATIC_ASSETS}') && !path_regexp('{NO_PHP}'))"
     return {_host(read_nextcloud_domain(resolve_kit_path(nextcloud, project_root))): condition}
 
 
