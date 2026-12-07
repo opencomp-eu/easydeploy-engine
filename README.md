@@ -17,7 +17,7 @@ A workspace runs one of two collaboration paths on a shared core. Kanidm (sign-i
 
 The wizard asks for the path first. In `engine.yaml`, set `engine.stack`; when it is unset, the engine picks `nextcloud` if `services.nextcloud` is enabled and `opencloud-matrix` otherwise. Enabling a kit from the other path is an error. On the Nextcloud path the engine also turns Bulwark off in the Stalwart kit.
 
-Either path can add **[Headscale](https://github.com/opencomp-eu/headscale-easy-deploy)**, a private Tailscale network for staff devices. Devices join with `tailscale up --login-server https://vpn.<domain>` and sign in through Kanidm; members of the Kanidm group `tailnet-users` may join. The VPS joins the tailnet itself (as `server.tailnet.<domain>`), so staff reach it and its services over the private network. Add-on kits live in `ADDON_KITS` in `scripts/stacks.py`: they apply last and never decide the path.
+Either path can add **[Headscale](https://github.com/opencomp-eu/headscale-easy-deploy)**, a private Tailscale network for staff devices. Devices join with `tailscale up --login-server https://vpn.<domain>` and sign in through Kanidm with a passkey or password and TOTP; members of the Kanidm group `tailnet-users` may join, or everyone with an account when `identity.consumers.headscale.members: everyone`. The VPS joins the tailnet itself (as `server.tailnet.<domain>`), so staff reach it and its services over the private network. Add-on kits live in `ADDON_KITS` in `scripts/stacks.py`: they apply last and never decide the path.
 
 Paths live in [`scripts/stacks.py`](scripts/stacks.py): which kits a path has, their apply order, and the kit settings it enforces. Per-kit wiring lives in adapters under [`scripts/integrations/`](scripts/integrations/): `IdentityConsumer` (sign in through Kanidm) and `MailConsumer` (a webmail client of Stalwart). Retiring a path means deleting its `Stack`, its kits in `KIT_CATALOG`, its adapters, and its row in `wizard.sh`.
 
@@ -259,7 +259,7 @@ When Kanidm and an app kit are enabled, `apply.sh` writes integration sidecars s
 4. Stalwart directory → `.stalwart-easy-deploy/integration/identity-provider.yaml`
 5. Nextcloud `user_oidc` provider → `.nextcloud-easy-deploy/integration/oidc-provider.yaml`
 6. Nextcloud Mail provisioning (Stalwart IMAP, SMTP, Sieve) → `.nextcloud-easy-deploy/integration/mail.yaml`
-7. Headscale OIDC → `.headscale-easy-deploy/integration/oidc-provider.yaml` (issuer, client ID, and a reference to Kanidm's `oidc-secrets.d/headscale.yaml`). The client's scope map is limited to the Kanidm group `tailnet-users`, which Kanidm creates with the operator in it.
+7. Headscale OIDC → `.headscale-easy-deploy/integration/oidc-provider.yaml` (issuer, client ID, and a reference to Kanidm's `oidc-secrets.d/headscale.yaml`). The client's scope map is limited to the Kanidm group `tailnet-users`, which Kanidm creates with the operator in it, or to every person with `identity.consumers.headscale.members: everyone`. The client sets `require_mfa`, so Kanidm keeps multi-factor sign-in required for the people who can join.
 
 Stalwart and Headscale start before the shared Caddy, so on a fresh deploy Kanidm is not reachable yet. After Caddy starts, the engine runs `apply.sh --reload-identity` in each, and they load Kanidm then.
 

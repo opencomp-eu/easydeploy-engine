@@ -36,6 +36,28 @@ def test_headscale_client_is_confidential_and_limited_to_tailnet_users():
     assert client["scope_group"] == "tailnet-users"
     assert client["groups"] == ["tailnet-users"]
     assert client["operator_groups"] == ["tailnet-users"]
+    assert client["require_mfa"] is True
+
+
+def test_headscale_client_for_everyone_keeps_the_group_for_switching_back():
+    client = build_headscale_client("vpn.test.example", members="everyone")
+    assert client["scope_group"] == "idm_all_persons"
+    assert client["groups"] == ["tailnet-users"]
+
+
+def test_headscale_members_setting_is_read_from_engine_yaml(tmp_path: Path):
+    enabled = _enabled(tmp_path)
+    notes = wire_identity({"identity": {"consumers": {"headscale": {"members": "everyone"}}}}, enabled, tmp_path)
+    client = yaml.safe_load((enabled[0]["path"] / CLIENTS / "headscale.yaml").read_text())
+    assert client["scope_group"] == "idm_all_persons"
+    assert any("everyone with a workspace account" in line for line in notes)
+
+
+def test_headscale_members_setting_rejects_unknown_values():
+    from scripts.integrations.headscale import members_mode
+
+    with pytest.raises(ValueError):
+        members_mode({"members": "anyone"})
 
 
 def test_wire_headscale(tmp_path: Path):

@@ -88,6 +88,7 @@ identity:
   #     domain: cloud.other-vps.example
   #   headscale:
   #     domain: vpn.other-vps.example
+  #     members: group   # or everyone: every workspace account may join the tailnet
 
 services:
   kanidm:

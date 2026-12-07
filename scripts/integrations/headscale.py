@@ -7,8 +7,12 @@ Sidecar under .headscale-easy-deploy/integration/:
 - oidc-provider.yaml: issuer, client id, and a reference to the client secret
   Kanidm writes when it applies, so the Headscale kit reads it then.
 
-Only members of the Kanidm group ``tailnet-users`` may sign in (the client's
-scope map is limited to that group). The operator account joins it on apply.
+Who may sign in is ``identity.consumers.headscale.members`` in engine.yaml:
+``group`` (default) limits the client's scope map to the Kanidm group
+``tailnet-users``, which the operator account joins on apply; ``everyone``
+lets every person with a workspace account join. Either way the client asks
+Kanidm to require multi-factor sign-in (passkey, or password and TOTP) for
+the people who can join.
 """
 
 from __future__ import annotations
@@ -33,9 +37,22 @@ DEFAULT_CLIENT_ID = "headscale"
 CALLBACK_PATH = "/oidc/callback"
 OIDC_SCOPES = ["openid", "profile", "email"]
 TAILNET_USERS_GROUP = "tailnet-users"
+ALL_PERSONS_GROUP = "idm_all_persons"
+MEMBER_MODES = ("group", "everyone")
 
 
-def build_headscale_client(domain: str, *, client_id: str = DEFAULT_CLIENT_ID) -> dict[str, Any]:
+def members_mode(cfg: dict) -> str:
+    value = str(cfg.get("members") or "group").strip().lower()
+    if value not in MEMBER_MODES:
+        raise ValueError(
+            f"identity.consumers.headscale.members must be one of {', '.join(MEMBER_MODES)}; got {value!r}"
+        )
+    return value
+
+
+def build_headscale_client(
+    domain: str, *, client_id: str = DEFAULT_CLIENT_ID, members: str = "group"
+) -> dict[str, Any]:
     origin = f"https://{domain.strip().rstrip('/')}"
     return {
         "client_id": client_id,
@@ -45,11 +62,15 @@ def build_headscale_client(domain: str, *, client_id: str = DEFAULT_CLIENT_ID) -
         "landing_url": f"{origin}/",
         "redirect_uris": [origin + CALLBACK_PATH],
         "scopes": list(OIDC_SCOPES),
-        # Kanidm refuses sign-in for anyone outside this group, so joining the
-        # tailnet is something an administrator grants per person.
-        "scope_group": TAILNET_USERS_GROUP,
+        # Kanidm refuses sign-in for anyone outside this group. With
+        # members: group, joining is something an administrator grants per
+        # person; the group is kept either way so switching back is instant.
+        "scope_group": ALL_PERSONS_GROUP if members == "everyone" else TAILNET_USERS_GROUP,
         "groups": [TAILNET_USERS_GROUP],
         "operator_groups": [TAILNET_USERS_GROUP],
+        # A device on the tailnet reaches every app under Guarded access, so
+        # a stolen password alone must not be enough to add one.
+        "require_mfa": True,
     }
 
 
@@ -87,8 +108,10 @@ class HeadscaleConsumer(IdentityConsumer):
 
     def wire_local(self, ctx: WireContext, kit_root: Path) -> list[str]:
         client_id = self.client_id(ctx)
-        domain = str(ctx.consumer_cfg(self.kit).get("domain") or "").strip() or read_headscale_domain(kit_root)
-        client_path = ctx.write_client(build_headscale_client(domain, client_id=client_id))
+        cfg = ctx.consumer_cfg(self.kit)
+        members = members_mode(cfg)
+        domain = str(cfg.get("domain") or "").strip() or read_headscale_domain(kit_root)
+        client_path = ctx.write_client(build_headscale_client(domain, client_id=client_id, members=members))
         provider_path = kit_root / PROVIDER_SIDECAR
         write_sidecar(
             provider_path,
@@ -100,17 +123,22 @@ class HeadscaleConsumer(IdentityConsumer):
         )
         return [
             f"Wired Headscale ({domain}) → Kanidm ({ctx.kanidm_domain}) as client {client_id!r}; "
-            f"members of {TAILNET_USERS_GROUP!r} can join the tailnet.",
+            + (
+                "everyone with a workspace account can join the tailnet."
+                if members == "everyone"
+                else f"members of {TAILNET_USERS_GROUP!r} can join the tailnet."
+            ),
             f"  Kanidm client definition: {client_path}",
             f"  Headscale provider definition: {provider_path}",
         ]
 
     def wire_remote(self, ctx: WireContext) -> list[str] | None:
-        domain = str(ctx.consumer_cfg(self.kit).get("domain") or "").strip()
+        cfg = ctx.consumer_cfg(self.kit)
+        domain = str(cfg.get("domain") or "").strip()
         if not domain:
             return None
         client_id = self.client_id(ctx)
-        ctx.write_client(build_headscale_client(domain, client_id=client_id))
+        ctx.write_client(build_headscale_client(domain, client_id=client_id, members=members_mode(cfg)))
         return [
             f"Wired remote Headscale ({domain}) client {client_id!r} into Kanidm "
             f"(split-VPS). Configure Headscale's oidc block on the other host."
