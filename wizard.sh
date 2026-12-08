@@ -28,7 +28,7 @@ usage() {
 	echo "switch them to proxy.mode: integrate, and apply Kanidm → apps → shared Caddy."
 	echo
 	echo "  --stack    opencloud-matrix: Kanidm, Stalwart + Bulwark, OpenCloud, Matrix"
-	echo "             nextcloud:        Kanidm, Stalwart, Nextcloud (Collabora, Talk, Mail)"
+	echo "             nextcloud:        Kanidm, Stalwart, Nextcloud (Euro-Office, Talk, Mail)"
 	echo "             Either path can add Headscale (a private Tailscale network)."
 	echo "  --branch   Git branch to clone (default: master)"
 }
@@ -80,7 +80,7 @@ stack_kits() {
 			printf '%s\n' \
 				"kanidm|Kanidm|Enable Kanidm (identity)?|y|y" \
 				"stalwart|Stalwart|Enable Stalwart (mail, read in Nextcloud Mail)?|y|y" \
-				"nextcloud|Nextcloud|Enable Nextcloud (files, Collabora, Talk, calendar, contacts, mail)?|y|y" \
+				"nextcloud|Nextcloud|Enable Nextcloud (files, Euro-Office, Talk, calendar, contacts, mail)?|y|y" \
 				"headscale|Headscale|Enable a private VPN (Headscale tailnet for staff devices and this server)?|n|n"
 			;;
 		*)
@@ -152,7 +152,7 @@ choose_stack() {
 	echo -e "${BOLD}  Collaboration path${RESET}"
 	echo "  Both paths share Kanidm (sign-in) and Stalwart (mail). Pick the suite on top:"
 	echo "    opencloud-matrix  OpenCloud files + office, Matrix chat, Bulwark webmail"
-	echo "    nextcloud         Nextcloud files, Collabora office, Talk, calendar, contacts, Nextcloud Mail"
+	echo "    nextcloud         Nextcloud files, Euro-Office documents, Talk, calendar, contacts, Nextcloud Mail"
 	while true; do
 		ask STACK "Path" "${CURRENT_STACK}"
 		STACK="${STACK,,}"

@@ -30,7 +30,7 @@ One VPS runs one collaboration path (`engine.stack`). Kanidm and Stalwart are sh
 
 - **`opencloud-matrix`** — OpenCloud, Matrix, Stalwart with Bulwark webmail.
   Apply order: Kanidm, Matrix, OpenCloud, Stalwart.
-- **`nextcloud`** — Nextcloud (Collabora, Talk, Deck, calendar, contacts) and
+- **`nextcloud`** — Nextcloud (Euro-Office, Talk, Deck, calendar, contacts) and
   Stalwart without Bulwark. Nextcloud Mail is the webmail: the engine writes a
   `mail.yaml` sidecar so every Kanidm user whose email is on the Stalwart
   domain gets a mailbox in Nextcloud Mail with no password prompt.

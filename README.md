@@ -13,7 +13,7 @@ A workspace runs one of two collaboration paths on a shared core. Kanidm (sign-i
 | Path (`engine.stack`) | Collaboration kits | Webmail | Calendar and contacts |
 |---|---|---|---|
 | `opencloud-matrix` | OpenCloud (files, office), Matrix (chat, calls) | Bulwark | Stalwart (CalDAV, CardDAV) |
-| `nextcloud` | [Nextcloud](https://github.com/opencomp-eu/nextcloud-easy-deploy) with Collabora, Talk, Deck | Nextcloud Mail (IMAP to Stalwart) | Nextcloud |
+| `nextcloud` | [Nextcloud](https://github.com/opencomp-eu/nextcloud-easy-deploy) with Euro-Office, Talk, Deck | Nextcloud Mail (IMAP to Stalwart) | Nextcloud |
 
 The wizard asks for the path first. In `engine.yaml`, set `engine.stack`; when it is unset, the engine picks `nextcloud` if `services.nextcloud` is enabled and `opencloud-matrix` otherwise. Enabling a kit from the other path is an error. On the Nextcloud path the engine also turns Bulwark off in the Stalwart kit.
 
@@ -215,7 +215,7 @@ access:
 - **IPv6.** Docker's userland proxy carries public IPv6 to Caddy from the Docker gateway, which Caddy cannot tell apart from this server's own containers. HTTPS over public IPv6 is therefore rejected; browsers fall back to IPv4 straight away.
 - **MagicDNS.** Inside the tailnet, each gated hostname resolves to this server's tailnet addresses, so devices reach it over WireGuard. Devices must accept Tailscale DNS (the default).
 - **Device policy.** The Headscale kit switches to a guarded policy: people's devices reach this server and their own devices, not other people's. A `policy.file` in the kit's deploy.yaml still wins.
-- **Share links.** With `share_links: true`, the Nextcloud site lets anyone open its public share pages (`/s/…`, downloads, public WebDAV and previews) and the static files they load. Sign-in, the apps and the APIs stay gated. Opening a shared document in Collabora still needs the tailnet, because the office site is gated.
+- **Share links.** With `share_links: true`, the Nextcloud site lets anyone open its public share pages (`/s/…`, downloads, public WebDAV and previews) and the static files they load. Sign-in, the apps and the APIs stay gated. Opening a shared document in Euro-Office still needs the tailnet, because the office site is gated.
 - **Lockout guard.** Switching from public to private fails unless at least one person's device is connected to the tailnet. Switching back to public always works (the engine is driven over public SSH, which is never gated).
 
 The firewall lives in the `EDE-ACCESS-FWD` (from `DOCKER-USER`) and `EDE-ACCESS-IN` (from `INPUT`) chains; `easydeploy-access.service` re-applies it after a reboot or a Docker restart. It needs Docker's iptables firewall backend.

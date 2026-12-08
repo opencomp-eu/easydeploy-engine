@@ -60,7 +60,7 @@ OPENCLOUD_MATRIX = Stack(
 NEXTCLOUD = Stack(
     name="nextcloud",
     label="Nextcloud",
-    summary="Nextcloud files, Collabora office, Talk, calendar, contacts, and Nextcloud Mail",
+    summary="Nextcloud files, Euro-Office documents, Talk, calendar, contacts, and Nextcloud Mail",
     suite=("nextcloud",),
     # Stalwart applies before Nextcloud so its recovery admin secret exists when
     # Nextcloud Mail provisioning is configured.
