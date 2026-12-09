@@ -1,4 +1,5 @@
-# Generated state
+# Operator config and generated state
+engine.yaml
 .easydeploy-engine/
 caddy/Caddyfile
 
