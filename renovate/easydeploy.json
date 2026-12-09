@@ -78,8 +78,8 @@
       "enabled": false
     },
     {
-      "description": "Nextcloud Talk (AIO) tags are build timestamps: YYYYMMDD_HHMMSS.",
-      "matchPackageNames": ["/(^|/)nextcloud-releases/aio-talk$/"],
+      "description": "Nextcloud Talk (AIO) images, Janus and call recording: tags are build timestamps, YYYYMMDD_HHMMSS.",
+      "matchPackageNames": ["/(^|/)nextcloud-releases/aio-talk(-recording)?$/"],
       "versioning": "regex:^(?<major>\\d{4})(?<minor>\\d{4})_(?<patch>\\d{6})$"
     },
     {

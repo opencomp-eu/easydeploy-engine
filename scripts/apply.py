@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from scripts import access
+from scripts import access, host_ports
 from scripts.audit_schedule import reconcile_audit_schedule
 from scripts.auto_update import auto_update_settings, reconcile_update_schedule
 from scripts.audit_wire import audit_settings, wire_audit
@@ -523,6 +523,9 @@ def apply_engine(
                 stack=stack,
             )
 
+    # Talk and Headscale bind host ports themselves; fail before either applies.
+    host_ports.check_conflicts(enabled, PROJECT_ROOT)
+
     notes = [
         *wire_identity(config, enabled, PROJECT_ROOT),
         *wire_mail(config, enabled, PROJECT_ROOT),
@@ -611,6 +614,11 @@ def apply_engine(
         print(f"Network:   {network}")
         print(f"Access:    {access_mode.mode}" + (f" ({len(gated)} site(s) tailnet-only)" if gated else ""))
         print("Caddy:     easydeploy_caddy (ports 80/443)")
+        host_lines = host_ports.firewall_lines(enabled, PROJECT_ROOT)
+        if host_lines:
+            print("Host ports (open in the firewall):")
+            for line in host_lines:
+                print(f"  - {line}")
         print(f"Caddyfile: {CADDYFILE}")
         for name, path, _ in fragments:
             print(f"  - {name}: {path}")

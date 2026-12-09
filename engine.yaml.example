@@ -8,8 +8,9 @@ engine:
   kit_branch: master
   # Collaboration path. Kanidm (sign-in) and Stalwart (mail) run on both.
   #   opencloud-matrix: OpenCloud, Matrix, and Bulwark webmail
-  #   nextcloud:        Nextcloud with Collabora, Talk, calendar, contacts, and
-  #                     Nextcloud Mail as webmail (Bulwark is turned off)
+  #   nextcloud:        Nextcloud with Euro-Office, Talk (with its high-performance
+  #                     backend), calendar, contacts, and Nextcloud Mail as webmail
+  #                     (Bulwark is turned off)
   # Unset: nextcloud when services.nextcloud is enabled, else opencloud-matrix.
   # Enabling a service from the other path is an error.
   stack: opencloud-matrix

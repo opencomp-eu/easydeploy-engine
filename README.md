@@ -13,9 +13,11 @@ A workspace runs one of two collaboration paths on a shared core. Kanidm (sign-i
 | Path (`engine.stack`) | Collaboration kits | Webmail | Calendar and contacts |
 |---|---|---|---|
 | `opencloud-matrix` | OpenCloud (files, office), Matrix (chat, calls) | Bulwark | Stalwart (CalDAV, CardDAV) |
-| `nextcloud` | [Nextcloud](https://github.com/opencomp-eu/nextcloud-easy-deploy) with Euro-Office, Talk, Deck | Nextcloud Mail (IMAP to Stalwart) | Nextcloud |
+| `nextcloud` | [Nextcloud](https://github.com/opencomp-eu/nextcloud-easy-deploy) with Euro-Office, Talk (high-performance backend), Deck | Nextcloud Mail (IMAP to Stalwart) | Nextcloud |
 
 The wizard asks for the path first. In `engine.yaml`, set `engine.stack`; when it is unset, the engine picks `nextcloud` if `services.nextcloud` is enabled and `opencloud-matrix` otherwise. Enabling a kit from the other path is an error. On the Nextcloud path the engine also turns Bulwark off in the Stalwart kit.
+
+On the Nextcloud path, Talk's Janus and TURN servers bind host ports directly: open TCP+UDP 3478, UDP 20000-29999 and UDP 49152-49400 in the firewall (see [docs/integrated-vps.md](docs/integrated-vps.md#talk-on-the-nextcloud-path)). The engine stops an apply in which two kits want the same host port, and lists the ports in its summary.
 
 Either path can add **[Headscale](https://github.com/opencomp-eu/headscale-easy-deploy)**, a private Tailscale network for staff devices. Devices join with `tailscale up --login-server https://vpn.<domain>` and sign in through Kanidm with a passkey or password and TOTP; members of the Kanidm group `tailnet-users` may join, or everyone with an account when `identity.consumers.headscale.members: everyone`. The VPS joins the tailnet itself (as `server.tailnet.<domain>`), so staff reach it and its services over the private network. Add-on kits live in `ADDON_KITS` in `scripts/stacks.py`: they apply last and never decide the path.
 

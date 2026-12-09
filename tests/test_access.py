@@ -35,7 +35,7 @@ admin.acme.test {
 cloud.acme.test, office.acme.test {
 \tredir /.well-known/caldav /remote.php/dav/ 301 # calendar apps
 \thandle_path /standalone-signaling/* {
-\t\treverse_proxy nextcloud_talk:8081
+\t\treverse_proxy nextcloud_talk_signaling:8081
 \t}
 \thandle {
 \t\treverse_proxy nextcloud:80
@@ -84,7 +84,7 @@ def test_gate_leaves_sign_in_public_and_gates_the_rest():
     assert "PRIVATE 403" in admin
     cloud = "\n".join(sites["cloud.acme.test, office.acme.test"].body)
     assert "\t\thandle_path /standalone-signaling/* {" in cloud
-    assert "\t\t\treverse_proxy nextcloud_talk:8081" in cloud
+    assert "\t\t\treverse_proxy nextcloud_talk_signaling:8081" in cloud
 
 
 def test_gate_is_stable_when_nothing_is_private():

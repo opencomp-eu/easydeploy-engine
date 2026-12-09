@@ -41,6 +41,32 @@ One VPS runs one collaboration path (`engine.stack`). Kanidm and Stalwart are sh
       └────────────LDAP + OIDC directory──────────────────────────────────────┘
 ```
 
+### Talk on the Nextcloud path
+
+Nextcloud Talk runs with its high-performance backend: a signaling server
+behind shared Caddy at `https://<nextcloud domain>/standalone-signaling/`,
+Janus for call media, and eturnal for TURN and STUN. Janus and eturnal use the
+host network, so they are the only kit services besides Headscale that bind
+host ports outside Caddy. Open them in the cloud firewall:
+
+| Port | Protocol | For |
+|---|---|---|
+| 3478 | TCP and UDP | TURN and STUN |
+| 20000-29999 | UDP | Media straight to Janus |
+| 49152-49400 | UDP | TURN relays |
+
+Calls also work with only 3478 and the relay range open (media then relays
+through TURN). The engine refuses an apply where two kits want the same host
+port (for example Headscale's `derp.stun_port` on 3478), and its summary lists
+every host port in use. Call recording is off by default; turn it on with
+`talk.recording.enabled: true` in `kits/nextcloud.yaml` (about 1 GB of RAM while
+a call is recorded). See the [Nextcloud kit README](https://github.com/opencomp-eu/nextcloud-easy-deploy#talk-high-performance-backend).
+
+In private access mode the Nextcloud site, and so the signaling path, is
+tailnet-only. TURN stays reachable on the public address (it only relays for
+clients holding credentials from Nextcloud), and devices on the tailnet also
+reach Janus on the server's tailnet address.
+
 Switching path on an existing VPS is not a migration. Stop the old kits, move
 data yourself, then re-run `bash wizard.sh --stack <path>`.
 
