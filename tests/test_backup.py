@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -80,3 +81,16 @@ def test_enabled_services_empty_is_success(tmp_path: Path):
         text=True,
     )
     assert result.stdout == ""
+
+
+def test_scripts_run_without_home():
+    """systemd starts the nightly backup of a root-owned engine without HOME."""
+    result = subprocess.run(
+        ["bash", "-c", 'set -euo pipefail; source scripts/lib.sh; printf %s "$HOME"'],
+        cwd=Path(__file__).resolve().parents[1],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert Path(result.stdout).is_absolute()
